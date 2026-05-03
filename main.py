@@ -5,10 +5,10 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from schemas import SummarizeRequest, QARequest
-from model_utils import summarize_text, answer_question
+from model_utils import compare_summarizers, compare_qa_models
 from explainer import get_lime_explanation, get_shap_explanation, get_sentence_attribution
 
-app = FastAPI(title="Decision Attribution In LLM's")
+app = FastAPI(title="XAI Educational App")
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
@@ -21,12 +21,13 @@ async def index(request: Request):
 
 @app.post("/api/summarize")
 async def summarize(req: SummarizeRequest):
-    summary = summarize_text(req.text)
+    comparison = compare_summarizers(req.text)
     lime_exp = get_lime_explanation(req.text)
     shap_exp = get_shap_explanation(req.text)
     sentence_attr = get_sentence_attribution(req.text)
     return {
-        "summary": summary,
+        "comparison": comparison,          # both models + winner + reason
+        "summary": comparison["model_1"]["summary"],  # winner's summary shown by default
         "lime": lime_exp,
         "shap": shap_exp,
         "sentence_attribution": sentence_attr,
@@ -35,13 +36,14 @@ async def summarize(req: SummarizeRequest):
 
 @app.post("/api/qa")
 async def qa(req: QARequest):
-    answer, score = answer_question(req.question, req.context)
+    comparison = compare_qa_models(req.question, req.context)
     lime_exp = get_lime_explanation(req.context)
     shap_exp = get_shap_explanation(req.context)
     sentence_attr = get_sentence_attribution(req.context)
     return {
-        "answer": answer,
-        "confidence": score,
+        "comparison": comparison,          # both models + winner + reason
+        "answer": comparison["model_1"]["answer"],
+        "confidence": comparison["model_1"]["confidence"],
         "lime": lime_exp,
         "shap": shap_exp,
         "sentence_attribution": sentence_attr,
